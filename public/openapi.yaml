@@ -1,0 +1,517 @@
+openapi: 3.0.3
+info:
+  title: Sample Commerce API
+  description: |
+    A complete REST API for managing products, customers, orders, and webhooks.
+    This API follows RESTful conventions and uses standard HTTP status codes to indicate the success or failure of requests.
+  version: 2.1.0
+  contact:
+    name: API Support
+    email: developers@example.com
+    url: https://docs.example.com
+
+externalDocs:
+  description: Full API Guide
+  url: https://docs.example.com/guide
+
+servers:
+  - url: https://api.example.com/v2
+    description: Production
+  - url: https://sandbox-api.example.com/v2
+    description: Sandbox
+
+tags:
+  - name: Customers
+    description: Operations for managing customer accounts
+  - name: Products
+    description: Catalog and product inventory operations
+  - name: Orders
+    description: Order processing and management
+  - name: Authentication
+    description: Authentication and token management
+
+paths:
+  /auth/token:
+    post:
+      tags:
+        - Authentication
+      summary: Create an API token
+      operationId: createToken
+      description: Exchange your API Key for a short-lived Bearer token used to authenticate subsequent requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+            example:
+              api_key: "sk_live_abcd1234efgh5678"
+              scope: "read:customers write:orders"
+      responses:
+        '200':
+          description: Token created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              example:
+                access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                token_type: "Bearer"
+                expires_in: 3600
+        '401':
+          description: Invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /customers:
+    get:
+      tags:
+        - Customers
+      summary: List customers
+      operationId: listCustomers
+      description: Returns a paginated list of customers. Results are sorted by creation date, with the most recent first.
+      parameters:
+        - name: limit
+          in: query
+          description: Number of customers to return per page (max 100)
+          schema:
+            type: integer
+            format: int32
+            default: 20
+            maximum: 100
+        - name: starting_after
+          in: query
+          description: Cursor for pagination — the ID of the last item from the previous page
+          schema:
+            type: string
+        - name: email
+          in: query
+          description: Filter by exact email address
+          schema:
+            type: string
+        - name: created[gte]
+          in: query
+          description: Return customers created after this Unix timestamp
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: A paginated list of customers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerList'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      tags:
+        - Customers
+      summary: Create a customer
+      operationId: createCustomer
+      description: Creates a new customer object.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerInput'
+            example:
+              name: "Jane Doe"
+              email: "jane@example.com"
+              phone: "+1-800-555-0100"
+              metadata:
+                plan: "pro"
+      responses:
+        '201':
+          description: Customer created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /customers/{customerId}:
+    get:
+      tags:
+        - Customers
+      summary: Retrieve a customer
+      operationId: getCustomer
+      description: Retrieves the details of an existing customer by their ID.
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          description: The unique identifier of the customer
+          schema:
+            type: string
+            example: "cus_abc123"
+      responses:
+        '200':
+          description: Customer found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+        '404':
+          description: Customer not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      tags:
+        - Customers
+      summary: Delete a customer
+      operationId: deleteCustomer
+      description: Permanently deletes a customer. This cannot be undone.
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Customer deleted
+        '404':
+          description: Customer not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /products:
+    get:
+      tags:
+        - Products
+      summary: List products
+      operationId: listProducts
+      description: Returns a list of products in the catalog.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: category
+          in: query
+          description: Filter by product category
+          schema:
+            type: string
+        - name: active
+          in: query
+          description: Return only active or inactive products
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: A paginated list of products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+
+    post:
+      tags:
+        - Products
+      summary: Create a product
+      operationId: createProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '201':
+          description: Product created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+
+  /orders:
+    post:
+      tags:
+        - Orders
+      summary: Create an order
+      operationId: createOrder
+      description: Creates a new order for a customer. The order status will be `pending` until payment is confirmed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderInput'
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /orders/{orderId}:
+    get:
+      tags:
+        - Orders
+      summary: Retrieve an order
+      operationId: getOrder
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '404':
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /orders/{orderId}/cancel:
+    post:
+      tags:
+        - Orders
+      summary: Cancel an order
+      operationId: cancelOrder
+      deprecated: true
+      description: "**Deprecated** — Use `PATCH /orders/{orderId}` with `{status: 'cancelled'}` instead."
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Use the `/auth/token` endpoint to obtain a token.
+
+  schemas:
+    TokenRequest:
+      type: object
+      required: [api_key]
+      properties:
+        api_key:
+          type: string
+          description: Your secret API key
+        scope:
+          type: string
+          description: Space-separated list of requested permission scopes
+
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          description: Token expiry in seconds
+          example: 3600
+
+    Customer:
+      type: object
+      required: [id, name, created_at]
+      properties:
+        id:
+          type: string
+          example: "cus_abc123"
+        name:
+          type: string
+          example: "Jane Doe"
+        email:
+          type: string
+          example: "jane@example.com"
+        phone:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+
+    CustomerInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: The customer's full name
+        email:
+          type: string
+          description: Customer's email address
+        phone:
+          type: string
+          description: E.164 format phone number
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+
+    CustomerList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Customer'
+        has_more:
+          type: boolean
+        total_count:
+          type: integer
+
+    Product:
+      type: object
+      required: [id, name, price]
+      properties:
+        id:
+          type: string
+          example: "prod_xyz789"
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        price:
+          type: number
+          format: float
+          description: Price in USD cents
+        currency:
+          type: string
+          default: "USD"
+        active:
+          type: boolean
+          default: true
+        category:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ProductInput:
+      type: object
+      required: [name, price]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+        category:
+          type: string
+        active:
+          type: boolean
+          default: true
+
+    ProductList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        has_more:
+          type: boolean
+
+    Order:
+      type: object
+      required: [id, customer_id, status]
+      properties:
+        id:
+          type: string
+          example: "ord_654def"
+        customer_id:
+          type: string
+        status:
+          type: string
+          enum: [pending, processing, shipped, delivered, cancelled]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        total:
+          type: number
+          description: Order total in USD cents
+        created_at:
+          type: string
+          format: date-time
+
+    OrderItem:
+      type: object
+      properties:
+        product_id:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        unit_price:
+          type: number
+
+    OrderInput:
+      type: object
+      required: [customer_id, items]
+      properties:
+        customer_id:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: "not_found"
+        message:
+          type: string
+          example: "The requested resource was not found"
+        param:
+          type: string
+          nullable: true
+          description: For validation errors, the parameter that caused the error
+
+security:
+  - bearerAuth: []
